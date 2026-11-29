@@ -1,74 +1,75 @@
-"use client"; 
+"use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import TaskItem from "./TaskItem";
 
-// TaskList component: owns the list of tasks and the input text.
-export default function TaskList(){
-    const [tasks, setTasks] = useState([]);
-    const [text, setText] = useState("");
-    const [error, setError] = useState("");
+export default function TaskList() {
+  const [tasks, setTasks] = useState([]);
+  const [text, setText] = useState("");
+  const [error, setError] = useState("");
 
-    // Form submission event: add a new task
-    function handleSubmit(e){
-        e.preventDefault(); // stop the page from reloading
+  useEffect(() => {
+    fetch("/api/tasks")
+      .then((res) => res.json())
+      .then(setTasks);
+  }, []);
 
-        if(text.trim()=== ""){
-            setError("Please type a task first.");
-            return;
-        }
-        setTasks([...tasks, { id: Date.now(), text: text.trim(), done: false}]);
-        setText("");
-        setError("");
+  async function handleSubmit(e) {
+    e.preventDefault();
+    if (text.trim() === "") {
+      setError("Please type a task first.");
+      return;
     }
-    // Flip the "done" value of one task
-    function toggleTask(id){
-      setTasks(
-        tasks.map((t) => (t.id === id ? {...t, done: !t.done } : t))
+    const res = await fetch("/api/tasks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+    });
+    setTasks(await res.json());
+    setText("");
+    setError("");
+  }
 
-      ); 
-    }
-    const doneCount = tasks.filter((t) => t.done).length;
+  async function toggleTask(id) {
+    const res = await fetch("/api/tasks", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    });
+    setTasks(await res.json());
+  }
 
-    return (
+  const doneCount = tasks.filter((t) => t.done).length;
+
+  return (
     <div className="card">
-        <form onSubmit={handleSubmit} className="task-form">
-          {/* onChange keeps the input text in state */} 
-          <input
-          type="text" 
+      <form onSubmit={handleSubmit} className="task-form">
+        <input
+          type="text"
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="Add a task..."
-          />
-          <button type="submit">Add</button>
-        </form>
-            
+        />
+         <button type="submit">Add</button>
+      </form>
 
-        {/* Conditional rendering: error message */}
-        {error && <p className="negative">{error}</p>}
+      {error && <p className="negative">{error}</p>}
 
-        {/* Conditional rendering: empty list vs. the list */}
-
-
-        {/* Conditional rendering: empty list vs. the list */}
-        {tasks.length === 0 ? (
-           <p>No tasks yet. Add your first one above.</p>
-        ) : (
-            <>
-            <p>
-                {doneCount} of {tasks.length} done
-                {doneCount === tasks.length && " - all finished!"}
-
-            </p>
-            <ul className="task-list">
-                {tasks.map((t) => (
-                    <TaskItem key={t.id} task={t} onToggle={toggleTask} />
-
-                ))}
-            </ul>
-            </> 
-
-        )}
+      {tasks.length === 0 ? (
+        <p>No tasks yet. Add your first one above.</p>
+      ) : (
+        <>
+          <p>
+            {doneCount} of {tasks.length} done
+            {doneCount === tasks.length && " - all finished!"}
+          </p>
+          <ul className="task-list">
+            {tasks.map((t) => (
+              <TaskItem key={t.id} task={t} onToggle={toggleTask} />
+            ))}
+          </ul>
+        </>
+      )}
     </div>
- );
+  );
 }
