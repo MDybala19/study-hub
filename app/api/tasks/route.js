@@ -1,26 +1,28 @@
-import { promises as fs } from "fs";
+import Database from "better-sqlite3";
 import path from "path";
+import fs from "fs";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const FILE = path.join(process.cwd(), "data", "tasks.json");
+const dir = path.join(process.cwd(), "data");
+fs.mkdirSync(dir, { recursive: true });
+const db = new Database(path.join(dir, "tasks.db"));
+db.pragma("journal_mode = WAL");
+db.exec(`CREATE TABLE IF NOT EXISTS tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  text TEXT NOT NULL,
+  done INTEGER NOT NULL DEFAULT 0
+)`);
 
-async function readTasks() {
-  try {
-    return JSON.parse(await fs.readFile(FILE, "utf8"));
-  } catch (err) {
-    if (err.code === "ENOENT") return [];
-    throw err;
-  }
-}
-
-async function writeTasks(tasks) {
-  await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(tasks, null, 2));
-}
+const all = () =>
+  db
+    .prepare("SELECT id, text, done FROM tasks ORDER BY id")
+    .all()
+    .map((t) => ({ ...t, done: Boolean(t.done) }));
 
 export async function GET() {
-  return Response.json(await readTasks());
+  return Response.json(all());
 }
 
 export async function POST(request) {
@@ -28,16 +30,14 @@ export async function POST(request) {
   if (!text || !text.trim()) {
     return Response.json({ error: "text required" }, { status: 400 });
   }
-  const tasks = await readTasks();
-  tasks.push({ id: Date.now(), text: text.trim(), done: false });
-  await writeTasks(tasks);
-  return Response.json(tasks);
+  db.transaction(() => {
+    db.prepare("INSERT INTO tasks (text) VALUES (?)").run(text.trim());
+  })();
+  return Response.json(all());
 }
 
 export async function PATCH(request) {
   const { id } = await request.json();
-  const tasks = await readTasks();
-  const next = tasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t));
-  await writeTasks(next);
-  return Response.json(next);
+  db.prepare("UPDATE tasks SET done = 1 - done WHERE id = ?").run(id);
+  return Response.json(all());
 }
